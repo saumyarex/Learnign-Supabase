@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { supabase } from "../supabase-clint";
 import type { Session } from "@supabase/supabase-js";
 
@@ -16,6 +16,8 @@ function TaskManger({ session }: { session: Session }) {
   const [tasks, setTasks] = useState<Task[]>([]);
 
   const [newDescription, setNewDescription] = useState("");
+
+  const [taskImage, setTaskImage] = useState<File | null>(null);
 
   const fetchTask = async () => {
     const { data, error } = await supabase
@@ -68,9 +70,14 @@ function TaskManger({ session }: { session: Session }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    let imageUrl: stirng | null = null;
+    if (taskImage) {
+      imageUrl = await uploadImage(taskImage);
+    }
+
     const { error } = await supabase
       .from("tasks")
-      .insert({ ...newTask, email: session.user.email });
+      .insert({ ...newTask, email: session.user.email, image_url: imageUrl });
     // .select()
     // .single();
 
@@ -79,6 +86,31 @@ function TaskManger({ session }: { session: Session }) {
     // setTasks((prev) => [...prev, data]);
 
     setNewTask({ title: "", description: "" });
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    if (e.target.files && e.target.files.length > 0) {
+      setTaskImage(e.target.files[0]);
+    }
+  };
+
+  const uploadImage = async (file: File): Promise<string | null> => {
+    const filePath = `${file.name}-${Date.now()}`;
+
+    const { error } = await supabase.storage
+      .from("tasks-images")
+      .upload(filePath, file);
+
+    if (error) {
+      console.log("Error uploaing file:", error.message);
+      return null;
+    }
+
+    const { data } = await supabase.storage
+      .from("tasks-images")
+      .getPublicUrl(filePath);
+    return data.publicUrl;
   };
 
   const updateTask = async (id: number) => {
@@ -114,7 +146,7 @@ function TaskManger({ session }: { session: Session }) {
           }
         />
 
-        <input type="file" accept="image/*" />
+        <input type="file" accept="image/*" onChange={handleFileChange} />
 
         <button type="submit" style={{ padding: "0.5rem 1rem" }}>
           Add Task
