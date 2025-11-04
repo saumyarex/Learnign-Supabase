@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase-clint";
+import type { Session } from "@supabase/supabase-js";
 
 interface Task {
   id: number;
@@ -9,7 +10,7 @@ interface Task {
   image_url: string;
 }
 
-function TaskManger() {
+function TaskManger({ session }: { session: Session }) {
   const [newTask, setNewTask] = useState({ title: "", description: "" });
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -34,6 +35,29 @@ function TaskManger() {
     fetchTask();
   }, []);
 
+  useEffect(() => {
+    const channel = supabase.channel("tasks-channel");
+    channel
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "tasks",
+        },
+        (payload) => {
+          const newTask = payload.new as Task;
+          setTasks((prev) => [...prev, newTask]);
+        }
+      )
+      .subscribe((status) => {
+        console.log("Subscription status:", status);
+      });
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
   const deleteTask = async (id: number) => {
     console.log("Task removable activated");
     const { error } = await supabase.from("tasks").delete().eq("id", id);
@@ -44,9 +68,15 @@ function TaskManger() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const { error } = await supabase.from("tasks").insert(newTask);
+    const { error } = await supabase
+      .from("tasks")
+      .insert({ ...newTask, email: session.user.email });
+    // .select()
+    // .single();
 
     if (error) console.error("Error adding tasks:", error.message);
+
+    // setTasks((prev) => [...prev, data]);
 
     setNewTask({ title: "", description: "" });
   };
